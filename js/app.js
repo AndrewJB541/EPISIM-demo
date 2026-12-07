@@ -1,30 +1,36 @@
-import { P, psi, Front1D, Map2D, paperBarrier } from './model.js';
+import { P, psi, Front1D, Map2D, paperBarrier, phiCurve } from './model.js?v=4';
 
 const NX = 160, NY = 96, DX = 0.25;
 const W = NX * DX, H = NY * DX; // map size in model units: 40 x 24
 const DT2 = 0.012;
 const KM = 0.5;        // km per model unit, so the map is 20 km x 12 km
-const V0 = 0.2197;     // flat-ground front speed at baseline density, model units per unit time
+// flat-ground front speed of the 1D model, model units per unit time, by host density
+// (measured with Front1D: rho 0.7 -> 0.1467, 1 -> 0.2197, 1.5 -> 0.3029, 2 -> 0.3617)
 
 // land classes; how many hosts each holds depends on the disease
 const SPARSE = 0, RURAL = 1, TOWN = 2, URBAN = 3;
 const DISEASES = {
   rabies: {
-    // Childs et al. 2000 (PNAS): fronts advanced 30-47 km/yr in the mid-Atlantic states
-    speed: 40,
+    // Childs et al. 2000 (PNAS): fronts advanced 30-47 km/yr in the mid-Atlantic states.
+    // Calibrated on the fastest land (town), so nowhere on the map outruns the observed rate.
+    speed: 40, vRef: 0.3617,
+    pace: 7 / 365, // years shown per second at 1x
     host: [0.7, 1.0, 2.0, 1.5],
     note: 'Raccoon rabies. Raccoons are commonest in suburbs and towns, so built-up land carries the infection well. ' +
-      'Time is scaled so that the front crosses flat farmland at 40 km a year, the middle of the 30–47 km a year ' +
-      'reported for the eastern United States (for example, Childs et al., 2000). Wisconsin does not have raccoon rabies, so this is a ' +
-      'what-if.',
+      'Time is scaled so that the front moves through suburbs, its fastest ground, at 40 km a year, the middle of the 30–47 km a year ' +
+      'reported for the eastern United States (Childs et al., 2000). Across farmland it is slower, about 24 km a year. ' +
+      'Wisconsin does not have raccoon rabies, so this is a what-if.',
   },
   cwd: {
-    // Jennelle et al. 2009, cited by the National Academies (2025): about 1.1 km/yr in southern Wisconsin
-    speed: 1.1,
+    // Jennelle et al. 2009, cited by the National Academies (2025): about 1.1 km/yr in southern Wisconsin.
+    // Calibrated on the fastest land (sparse woods), as for rabies.
+    speed: 1.1, vRef: 0.3029,
+    pace: 0.5,
     host: [1.5, 1.0, 0.5, 0.15],
     note: 'Chronic wasting disease of deer, found in Wisconsin in 2002 near Mount Horeb, 30 km west of Madison. ' +
-      'Deer favour woods and farmland and are scarce in cities. Time is scaled to the roughly 1.1 km a year at which the ' +
-      'disease has spread in southern Wisconsin (Jennelle et al., 2009, near the western edge of the affected area). Rivers matter here too: deer on the far side ' +
+      'Deer favour woods and farmland and are scarce in cities. Time is scaled so that the front moves through woods, its fastest ground, ' +
+      'at about 1.1 km a year, the rate at which the disease has spread in southern Wisconsin (Jennelle et al., 2009, near the western ' +
+      'edge of the affected area). Across farmland it is slower, about 0.8 km a year. Rivers matter here too: deer on the far side ' +
       'of the Wisconsin River had lower infection rates (Blanchong et al., 2008).',
   },
 };
@@ -35,6 +41,7 @@ const $ = id => document.getElementById(id);
 const mapC = $('map'), mctx = mapC.getContext('2d');
 const lineC = $('line'), lctx = lineC.getContext('2d');
 const histC = $('hist'), hctx = histC.getContext('2d');
+const phiC = $('phi'), pctx = phiC.getContext('2d');
 const off = document.createElement('canvas');
 off.width = NX; off.height = NY;
 const octx = off.getContext('2d');
@@ -55,7 +62,18 @@ const S = {
 };
 
 // ---------- units ----------
-const yearsPerUnit = () => V0 * KM / DISEASES[S.disease].speed;
+const yearsPerUnit = () => DISEASES[S.disease].vRef * KM / DISEASES[S.disease].speed;
+const PACE = [0.25, 0.5, 1, 2, 4, 6];
+// model time per real second
+const unitsPerSecond = () => DISEASES[S.disease].pace * PACE[+$('speed').value] / yearsPerUnit();
+function fmtPace() {
+  const d = DISEASES[S.disease].pace * PACE[+$('speed').value] * 365;
+  if (d < 1.5) return `1 s = ${Math.round(d * 24)} hours`;
+  if (d < 14) return `1 s = ${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`;
+  if (d < 60) return `1 s = ${Math.round(d / 7)} weeks`;
+  if (d < 365) return `1 s = ${Math.round(d / 30.4)} months`;
+  return `1 s = ${(d / 365).toFixed(d < 730 ? 1 : 0)} years`;
+}
 function fmtTime(t) {
   const y = t * yearsPerUnit();
   if (y < 1 / 6) return `${Math.round(y * 365)} days`;
@@ -110,10 +128,10 @@ function forCells(fn) {
 // city data: OpenStreetMap water and land use rasterised onto the grid (see data/README.md)
 const CITIES = {
   // rabies starts in the west-side suburbs; CWD in the open land south of the city, where the deer are.
-  // transect: west side, along the isthmus between Mendota and Monona, across the Yahara
+  // transect: west side, then along the isthmus between Mendota and Monona
   madison: { file: 'data/madison.json', seed: { rabies: [4, 18, 4], cwd: [26, 21.5, 4] },
              transect: { x0: 4, y0: 18, x1: 38, y1: 3.5 } },
-  // Wauwatosa; CWD in the Menomonee parkway, the largest green corridor. transect crosses the Menomonee valley
+  // Wauwatosa; CWD in the Menomonee parkway, the largest green corridor. transect runs west side to south side
   milwaukee: { file: 'data/milwaukee.json', seed: { rabies: [4, 12, 4], cwd: [2.5, 10, 4] },
                transect: { x0: 2, y0: 3, x1: 20, y1: 22 } },
 };
@@ -279,6 +297,7 @@ $('preset').addEventListener('change', e => loadPreset(e.target.value));
 $('disease').addEventListener('change', e => {
   S.disease = e.target.value;
   $('diseaseNote').textContent = DISEASES[S.disease].note;
+  showPace();
   updateHosts();
   if (S.city) {
     map.clearInfection();
@@ -293,6 +312,7 @@ $('chi').addEventListener('input', e => {
   map.p.chi = +e.target.value;
   $('chiOut').textContent = (+e.target.value).toFixed(2);
   S.stopped2d = '';
+  S.keepPhi = true;
   reset1d();
 });
 $('aa').addEventListener('input', e => {
@@ -340,6 +360,9 @@ function reset1d() {
   const p = { ...P, chi: map.p.chi, a: map.p.a };
   S.line = line;
   S.front = new Front1D(line, p, 160);
+  // phi does not depend on chi, so moving the chi slider keeps the curve
+  S.phiDirty = !S.keepPhi || !S.phi;
+  S.keepPhi = false;
   setChip('status1d', '', 'Ready.');
   syncButtons();
 }
@@ -350,10 +373,9 @@ function setChip(id, cls, text) {
   c.textContent = text;
 }
 
-function tick1d() {
+function tick1d(budget) {
   const f = S.front;
   if (!f || !S.run1d) return;
-  const budget = 0.6 * +$('speed').value; // model time per frame
   const t0 = f.t;
   while (f.t - t0 < budget) {
     f.step(0.02);
@@ -377,9 +399,12 @@ function finish1d(cls, text) {
 }
 
 // ---------- 2D ----------
-function tick2d() {
+function tick2d(budget) {
   if (!S.run2d) return;
-  const n = 4 * +$('speed').value;
+  // carry the fraction of a step over to the next frame so the pace is exact
+  S.debt2d = (S.debt2d ?? 0) + budget;
+  const n = Math.min(48, Math.floor(S.debt2d / DT2));
+  S.debt2d = Math.min(S.debt2d - n * DT2, DT2);
   for (let s = 0; s < n; s++) map.step(DT2, 4);
   const area = map.infectedArea();
   const km2 = `${(area * KM * KM).toFixed(0)} km²`;
@@ -460,7 +485,7 @@ function drawMap() {
   // place names
   mctx.textAlign = 'center';
   for (const lb of S.labels) {
-    mctx.font = `italic ${lb.river ? 12 : 15}px Charter, Georgia, serif`;
+    mctx.font = `italic ${/River/.test(lb.name) ? 12 : 15}px Charter, Georgia, serif`;
     mctx.lineWidth = 3;
     mctx.strokeStyle = 'rgba(255,255,255,0.7)';
     mctx.strokeText(lb.name, lb.x * sx, lb.y * sy);
@@ -615,6 +640,100 @@ function drawHist() {
   hctx.fillText((hmax * KM).toFixed(1), 4, padT + 10);
 }
 
+// ---------- bifurcation diagram ----------
+const PHI_MAX = 1.2; // top of the chi slider
+function drawPhi() {
+  const cw = phiC.width, ch = phiC.height;
+  pctx.clearRect(0, 0, cw, ch);
+  pctx.fillStyle = '#fbfaf7';
+  pctx.fillRect(0, 0, cw, ch);
+  const f = S.front, line = S.line;
+  if (!f || !line) return;
+  const now = performance.now();
+  // painting resets the transect on every mouse move; recompute at most 4 times a second
+  if (S.phiDirty && !(now - (S.phiAt ?? 0) < 250)) {
+    const L = line.length, hs = [];
+    for (let q = 1; q <= 1200; q++) hs.push(q / 1200 * (L - 0.3));
+    S.phi = phiCurve(line, f.p, hs, 160);
+    S.phiDirty = false;
+    S.phiAt = now;
+  }
+  const c = S.phi;
+  if (!c) return;
+  // the paper's barrier is all in the first few km; zoom there
+  const L = S.exact ? 10 : line.length, padL = 44, padR = 14, top = 14, base = ch - 30;
+  const X = h => padL + h / L * (cw - padL - padR);
+  const Y = v => base - Math.min(v, PHI_MAX) / PHI_MAX * (base - top);
+  const chi = f.p.chi, alive = q => q.push > 1e-6;
+  // domains too short for the infection to persist
+  pctx.fillStyle = 'rgba(0,0,0,0.06)';
+  for (let q = 0; q < c.length; q++) {
+    if (!alive(c[q]) && c[q].h <= L) pctx.fillRect(X(c[q].h) - 0.5, top, X(c[1].h) - X(c[0].h) + 1, base - top);
+  }
+  pctx.strokeStyle = '#e3e0d8'; pctx.lineWidth = 1;
+  pctx.fillStyle = '#5b6168'; pctx.font = `12px ${SANS}`;
+  for (const v of [0.4, 0.8, 1.2]) {
+    pctx.beginPath(); pctx.moveTo(padL, Y(v)); pctx.lineTo(cw - padR, Y(v)); pctx.stroke();
+    pctx.fillText(v.toFixed(1), padL - 26, Y(v) + 4);
+  }
+  // phi(h): solid where it falls (stable stopped fronts), dashed where it rises (unstable)
+  pctx.lineWidth = 1.8;
+  pctx.strokeStyle = '#23395d';
+  for (let q = 1; q < c.length; q++) {
+    const a = c[q - 1], b = c[q];
+    if (b.h > L || !alive(a) || !alive(b) || (a.phi > PHI_MAX && b.phi > PHI_MAX)) continue;
+    pctx.setLineDash(b.phi > a.phi ? [3, 3] : []);
+    pctx.beginPath(); pctx.moveTo(X(a.h), Y(a.phi)); pctx.lineTo(X(b.h), Y(b.phi)); pctx.stroke();
+  }
+  pctx.setLineDash([]);
+  pctx.strokeStyle = '#b8283a'; pctx.lineWidth = 1.5;
+  pctx.beginPath(); pctx.moveTo(padL, Y(chi)); pctx.lineTo(cw - padR, Y(chi)); pctx.stroke();
+  pctx.fillStyle = '#b8283a'; pctx.font = `600 12px ${SANS}`;
+  pctx.fillText(`χ = ${chi.toFixed(2)}`, cw - padR - 58, Y(chi) - 5);
+  // stopped fronts: where push = chi Psi, i.e. phi crosses chi
+  let first = null;
+  for (let q = 1; q < c.length; q++) {
+    const a = c[q - 1], b = c[q];
+    if (!alive(a) || !alive(b)) continue;
+    const ga = a.push - chi * a.psi, gb = b.push - chi * b.psi;
+    if (ga * gb >= 0) continue;
+    const h = a.h - ga * (b.h - a.h) / (gb - ga), stable = ga > 0;
+    if (stable && first === null && h > f.p.h0) first = h;
+    pctx.beginPath(); pctx.arc(X(h), Y(chi), 4.5, 0, 2 * Math.PI);
+    pctx.fillStyle = stable ? '#23395d' : '#fbfaf7';
+    pctx.fill();
+    pctx.strokeStyle = '#23395d'; pctx.lineWidth = 1.5; pctx.stroke();
+  }
+  if (S.exact) {
+    let m = null;
+    for (const q of c) if (alive(q) && q.psi > 1e-3 && (!m || q.phi < m.phi)) m = q;
+    if (m) {
+      pctx.fillStyle = '#2f6b3e'; pctx.font = `12px ${SANS}`;
+      pctx.beginPath(); pctx.arc(X(m.h), Y(m.phi), 3, 0, 2 * Math.PI); pctx.fill();
+      pctx.fillText(`fold: χc = ${m.phi.toFixed(3)} (paper 0.4219)`, X(m.h) + 8, Y(m.phi) + 14);
+    }
+  }
+  // where the running front is now
+  if (f.h <= L) {
+    pctx.strokeStyle = 'rgba(184,40,58,0.5)'; pctx.lineWidth = 1;
+    pctx.beginPath(); pctx.moveTo(X(f.h), top); pctx.lineTo(X(f.h), base); pctx.stroke();
+  }
+  pctx.strokeStyle = '#999';
+  pctx.beginPath(); pctx.moveTo(padL, base); pctx.lineTo(cw - padR, base); pctx.stroke();
+  pctx.fillStyle = '#5b6168'; pctx.font = `12px ${SANS}`;
+  for (let x = 0; x <= L; x += L > 12 ? 4 : 1) pctx.fillText(String(x * KM), X(x) - 4, base + 16);
+  pctx.fillText('front position h (km)', cw / 2 - 60, ch - 2);
+  pctx.save();
+  pctx.translate(14, base - 10); pctx.rotate(-Math.PI / 2);
+  pctx.fillText('φ(h)', 0, 0);
+  pctx.restore();
+  pctx.fillStyle = '#23395d';
+  pctx.textAlign = 'right';
+  pctx.fillText(first === null ? 'no stable stop ahead of the start: the front gets through'
+    : `first stable stop: ${km(first)} (h = ${first.toFixed(3)})`, cw - padR - 8, top + 12);
+  pctx.textAlign = 'left';
+}
+
 function drawReadout() {
   const f = S.front;
   if (!f) { $('readout').innerHTML = ''; return; }
@@ -629,17 +748,25 @@ function drawReadout() {
   </table>`;
 }
 
-function frame() {
-  tick2d();
-  tick1d();
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+  lastFrame = now;
+  const budget = unitsPerSecond() * dt;
+  tick2d(budget);
+  tick1d(budget);
   drawMap();
   drawLine();
   drawHist();
+  drawPhi();
   drawReadout();
   requestAnimationFrame(frame);
 }
 
 $('diseaseNote').textContent = DISEASES[S.disease].note;
+const showPace = () => { $('paceOut').textContent = fmtPace(); };
+$('speed').addEventListener('input', showPace);
+showPace();
 loadPreset($('preset').value);
 requestAnimationFrame(frame);
 window.EPISIM = { map, land, S, Front1D, paperBarrier, P, loadPreset };

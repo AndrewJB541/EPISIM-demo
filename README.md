@@ -44,10 +44,15 @@ ground the drag vanishes, so any arrest is caused by the landscape. The paper pr
   | rural | 1.0            | 1.0                     |
   | sparse| 0.7            | 1.5                     |
 
+- **Bifurcation diagram.** For the current transect the page computes the paper's stopping function
+  φ(h) (the push of the steady infection on (0, h) divided by Ψ(|r′(h)|)) and marks where it meets χ:
+  filled dots are stable stops, open dots unstable. Moving χ through the bottom of a dip shows the
+  fold; on the paper's barrier it is at χc = 0.4220 (paper: 0.4219).
 - **Real places.** Madison and Milwaukee are built from OpenStreetMap data (see
-  [data/README.md](data/README.md)). Only time is calibrated: the speed on open flat land is set to
-  about 40 km/yr for raccoon rabies (Childs et al. 2000) and 1.1 km/yr for chronic wasting disease
-  in southern Wisconsin (Jennelle et al. 2009). Everything else uses the paper's parameters, so these
+  [data/README.md](data/README.md)). Only time is calibrated: the front speed on the host's best flat ground is set to
+  40 km/yr through suburbs for raccoon rabies (Childs et al. 2000) and 1.1 km/yr through woods for
+  chronic wasting disease in southern Wisconsin (Jennelle et al. 2009). Water narrower than about
+  60 m is left out, since it is bridged and crossable at this scale. Everything else uses the paper's parameters, so these
   runs illustrate the mechanism on real geography and are not forecasts.
 
 Everything runs in the browser: plain JavaScript, no build step and no dependencies.

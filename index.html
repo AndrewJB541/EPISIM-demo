@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Can a landscape stop an epidemic? | Interactive companion to the paper</title>
 <meta name="description" content="Draw mountains, rivers and settlements, then watch an epidemic front spread or stop, using the free-boundary model of 'A landscape can arrest an epidemic front'.">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="wrap">
@@ -79,7 +79,8 @@
           <option value="stefan">Classical Stefan law</option>
         </select>
       </label>
-      <label>Speed <input id="speed" type="range" min="1" max="12" step="1" value="5"></label>
+      <label title="How much simulated time passes per second">Pace
+        <input id="speed" type="range" min="0" max="5" step="1" value="2"><output id="paceOut"></output></label>
     </div>
     <p class="note" id="diseaseNote"></p>
 
@@ -116,6 +117,20 @@
     </figcaption>
   </figure>
 
+  <figure class="fig">
+    <canvas id="phi" width="960" height="250" aria-label="Bifurcation diagram: the stopping function phi(h) along the transect"></canvas>
+    <figcaption>
+      <b>Figure 3.</b> Bifurcation diagram for the transect. A front held at <i>h</i> needs the push of
+      the infection behind it to balance the drag, so stopped fronts are the solutions of
+      φ(<i>h</i>) = χ, where φ(<i>h</i>) is that push divided by Ψ(|<i>r</i>′(<i>h</i>)|), computed from the
+      steady infection on (0, <i>h</i>). Filled dots, on the falling stretches of φ, are stable stops; open
+      dots, on rising stretches, are unstable. Move the χ slider: when the line drops below a dip, its two
+      stops merge and vanish (a fold), and the front gets through. On the paper's barrier the fold is at
+      χ<sub>c</sub> ≈ 0.422. Grey: domains too short for the infection to persist. The thin red line is the
+      running front.
+    </figcaption>
+  </figure>
+
   <section class="text">
     <h2>The model</h2>
     <p>Wildlife epidemics such as rabies in foxes advance as a front. In the standard free-boundary
@@ -144,11 +159,15 @@
     these classes into host density in its own way. Raccoons do well in suburbs, so for rabies the town
     has twice the hosts of farmland. Deer avoid built-up land, so for chronic wasting disease the city
     is nearly empty and the woods are richest.</p>
-    <p>Only time is calibrated. The model's speed on open, flat land is matched to field estimates of
-    how fast each disease advances, about 40 km a year for raccoon rabies and about 1 km a year for
-    chronic wasting disease, and every time on the page is converted with that rate. Terrain, banks and
-    the strength of the drag are the paper's values, not fitted to these places, so the maps show how
-    the mechanism plays out on real geography. They are not forecasts.</p>
+    <p>Water narrower than about 60 m, half a cell, is left out: streams like the Yahara between
+    Mendota and Monona are bridged every block and are no obstacle at this scale.</p>
+    <p>Only time is calibrated. The model's front speed on the host's best flat ground is matched to
+    field estimates of how fast each disease advances: 40 km a year through suburbs for raccoon rabies,
+    and about 1.1 km a year through woods for chronic wasting disease. Everywhere else is slower, as
+    the model dictates, and every time on the page is converted with that rate. The pace control sets
+    how much of that time passes per second. Terrain, banks and the strength of the drag are the
+    paper's values, not fitted to these places, so the maps show how the mechanism plays out on real
+    geography. They are not forecasts.</p>
 
     <h2>What is exact and what is not</h2>
     <p><b>Figure 2 is the paper's model.</b> Load <i>The paper's barrier</i> and run the transect. With
@@ -160,17 +179,22 @@
     x = 5.5, the grid point nearest the exact value. Curved fronts and fronts meeting obstacles at an
     angle have not been analysed. The map moves the front one cell at a time, so its edges are
     slightly blocky.</p>
+    <p><b>Figure 3 is exact for the transect.</b> φ(<i>h</i>) is computed from the steady infection of
+    the same discrete model, so its crossings with χ are exactly where Figure 2 stops: on the paper's
+    barrier the filled dot sits at h = 5.4906, and the bottom of the dip is χ<sub>c</sub> = 0.4220,
+    against 0.4219 in the paper.</p>
 
     <h2>Suggested experiments</h2>
     <ol>
-      <li>Run Madison with rabies. The front fills the west side and stops at the lakes and the
-      Yahara River. The isthmus between Mendota and Monona is the only way east by land; does it get
-      through?</li>
+      <li>Run Madison with rabies. The front takes most of a year to fill the west side and is held
+      at the lakes. The isthmus between Mendota and Monona is the short way east; watch whether the
+      front gets through it or goes the long way round Monona.</li>
       <li>Switch Madison to chronic wasting disease. It now starts in the open land to the south and
       spreads through deer country, but the city itself stops it.</li>
-      <li>Run Milwaukee with both diseases. Rabies crosses the rivers and fills the city up to Lake
-      Michigan. Chronic wasting disease dies out, because there are too few deer in a built-up city.
-      In Wisconsin it has spread through the rural southwest, not through Milwaukee.</li>
+      <li>Run Milwaukee with both diseases. Rabies fills the city up to Lake Michigan in about four
+      months. Chronic wasting disease only creeps: with few deer in a built-up city, it takes some
+      twenty years to cover the western suburbs. In Wisconsin it has spread through the rural
+      southwest, not through Milwaukee.</li>
       <li>Run the ridge scenario. The front is held along the mountains and escapes through the pass.</li>
       <li>Switch to the classical Stefan law and run again. Nothing stops the front.</li>
       <li>On the paper's barrier, lower χ step by step. Below χ<sub>c</sub> ≈ 0.422 the front gets
@@ -188,6 +212,6 @@
   <p>Andrew Bricco, independent researcher, Madison, Wisconsin.
   The simulation runs entirely in your browser: plain JavaScript with no dependencies.</p>
 </footer>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

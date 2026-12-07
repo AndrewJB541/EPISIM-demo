@@ -71,6 +71,23 @@ def main():
                     cells.add((i, j))
         return cells
 
+    def coverage(rings, ss=4):
+        """Fraction of each cell inside the rings, from ss x ss subsamples."""
+        cov = {}
+        for js in range(NY * ss):
+            y = (js + 0.5) / ss
+            xs = []
+            for r in rings:
+                for (x1, y1), (x2, y2) in zip(r, r[1:]):
+                    if (y1 <= y < y2) or (y2 <= y < y1):
+                        xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+            xs.sort()
+            for a, b in zip(xs[0::2], xs[1::2]):
+                for i_s in range(max(0, math.ceil(a * ss - 0.5)), min(NX * ss, math.floor(b * ss - 0.5) + 1)):
+                    c = (i_s // ss, js // ss)
+                    cov[c] = cov.get(c, 0) + 1 / ss ** 2
+        return cov
+
     def line_cells(pts, half=0.55):
         cells = set()
         for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
@@ -112,7 +129,11 @@ def main():
             code = next((v for (k, val), v in LAND.items() if tags.get(k) == val), None)
             if code is None:
                 continue
-        cells = fill(rings)
+        if code == WATER:
+            # water narrower than about half a cell (60 m) is bridged and crossable at this scale
+            cells = {c for c, f in coverage(rings).items() if f >= 0.5}
+        else:
+            cells = fill(rings)
         if cells:
             polys.append((len(cells), code, cells, tags.get("name", "")))
 
@@ -126,8 +147,6 @@ def main():
     for _, code, cells, _ in polys:
         if code == WATER:
             water |= cells
-    for pxy, _ in rivers:
-        water |= line_cells(pxy)
 
     lake_cells = set()
     if coast:
@@ -159,7 +178,7 @@ def main():
 
     labels = []
     for size, code, cells, nm in polys:
-        if code == WATER and nm and size >= 60:
+        if code == WATER and nm and (size >= 60 or ("River" in nm and size >= 15)):
             labels.append({"name": nm, "x": sum(i + 0.5 for i, _ in cells) / size * 0.25,
                            "y": sum(j + 0.5 for _, j in cells) / size * 0.25, "size": size})
     by_name = {}
@@ -167,8 +186,8 @@ def main():
         if nm:
             by_name.setdefault(nm, set()).update(line_cells(pxy))
     for nm, cells in by_name.items():
-        cells = {c for c in cells if c not in lake_cells}
-        if len(cells) >= 40:
+        cells = {c for c in cells if c in water and c not in lake_cells}
+        if len(cells) >= 25:
             # label at the river cell nearest the centroid, so curved rivers keep the label on the water
             cx = sum(i for i, _ in cells) / len(cells); cy = sum(j for _, j in cells) / len(cells)
             i, j = min(cells, key=lambda c: (c[0] - cx) ** 2 + (c[1] - cy) ** 2)

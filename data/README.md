@@ -12,7 +12,7 @@ Each cell is one character of `cells`, row by row from the north-west corner:
 
 | code | class  | OpenStreetMap tags |
 |------|--------|--------------------|
-| `w`  | water  | `natural=water`, `waterway=riverbank`, rivers and canals drawn as lines, Lake Michigan from its shoreline |
+| `w`  | water  | `natural=water`, `waterway=riverbank` covering at least half a cell (narrower streams are bridged and left out), Lake Michigan from its shoreline |
 | `3`  | urban  | `landuse=commercial/retail/industrial/railway` |
 | `2`  | town   | `landuse=residential` |
 | `1`  | rural  | `landuse=farmland/meadow/grass/cemetery/recreation_ground`, `leisure=park/golf_course` |

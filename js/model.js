@@ -125,6 +125,56 @@ export class Front1D {
   }
 }
 
+// Stopping function of the paper: a front held at h needs push*(h) = chi Psi(|r'(h)|), where
+// push* is the push of the steady profile on (0, h). So stopped fronts are the roots of
+// phi(h) = push*(h) / Psi(|r'(h)|) = chi, stable where phi decreases. The steady profile solves
+// the same discrete system as Front1D with h held fixed (Newton), so the roots are exactly
+// where Front1D arrests. Sweeps h downwards to stay on the nontrivial branch; below the
+// persistence threshold the profile collapses to 0.
+export function phiCurve(line, p = P, hs, n = 160) {
+  const dxi = 1 / n;
+  const u = new Float64Array(n), Dc = new Float64Array(n), rho = new Float64Array(n);
+  const sub = new Float64Array(n), diag = new Float64Array(n), sup = new Float64Array(n), F = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const c = Math.cos(0.5 * Math.PI * (i + 0.5) / n); u[i] = 0.9 * c * c; }
+  const D = x => p.D0 / (1 + p.a * psi(Math.abs(line.rp(x))));
+  const out = [];
+  for (const h of [...hs].sort((a, b) => b - a)) {
+    const k = 1 / (h * h * dxi * dxi);
+    for (let i = 0; i < n; i++) { Dc[i] = D((i + 0.5) * dxi * h); rho[i] = line.rho((i + 0.5) * dxi * h); }
+    const Dh = D(h);
+    // pseudo-transient Newton: linearised implicit-Euler steps with a growing step. Plain
+    // Newton stalls here once the u >= 0 clip kicks in at steep terrain.
+    let tau = 1, prev = Infinity;
+    for (let it = 0; it < 120; it++) {
+      let res = 0;
+      for (let i = 0; i < n; i++) {
+        const wl = i > 0 ? k * 2 * Dc[i - 1] * Dc[i] / (Dc[i - 1] + Dc[i]) : 0;
+        const wr = i < n - 1 ? k * 2 * Dc[i] * Dc[i + 1] / (Dc[i] + Dc[i + 1]) : k * 2 * Dh;
+        const ul = i > 0 ? u[i - 1] : 0, ur = i < n - 1 ? u[i + 1] : 0;
+        const b = p.beta * rho[i];
+        F[i] = -(wl * (ul - u[i]) + wr * (ur - u[i]) + b * u[i] * (1 - u[i] / p.K) - p.gamma * u[i]);
+        sub[i] = wl; sup[i] = i < n - 1 ? wr : 0;
+        res = Math.max(res, Math.abs(F[i]));
+        // solve (I/tau - J) du = R, written as (J - I/tau) du = -R
+        diag[i] = -wl - wr + b * (1 - 2 * u[i] / p.K) - p.gamma - 1 / tau;
+      }
+      if (res < 1e-10) break;
+      tau = res < prev ? Math.min(tau * 4, 1e12) : Math.max(tau / 4, 0.25);
+      prev = res;
+      thomas(sub, diag, sup, F, n);
+      for (let i = 0; i < n; i++) u[i] = Math.max(0, u[i] + F[i]);
+    }
+    let s = 0;
+    for (let i = 0; i < n; i++) s += Math.exp(-(h - (i + 0.5) * dxi * h) / p.L) * u[i];
+    const push = p.mu * s * h * dxi / p.L;
+    const ps = psi(Math.abs(line.rp(h)));
+    out.push({ h, push, psi: ps, phi: push < 1e-9 ? 0 : push / Math.max(ps, 1e-12) });
+    // an extinct profile cannot restart by Newton; reseed so a later, longer domain can recover
+    if (push < 1e-9) for (let i = 0; i < n; i++) { const c = Math.cos(0.5 * Math.PI * (i + 0.5) / n); u[i] = 0.9 * c * c; }
+  }
+  return out.reverse();
+}
+
 // --- 2D extension -------------------------------------------------------------
 // Each point of the front obeys the paper's law with its local push and drag:
 //   V = mu int_Omega W2(|x - y|) I(y) dy - chi Psi(|grad r|),  W2(d) = K0(d) / pi.
