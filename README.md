@@ -34,11 +34,21 @@ ground the drag vanishes, so any arrest is caused by the landscape. The paper pr
 - **Map: a 2D extension that is not in the paper.** Each point of the front obeys the same law,
   with the push computed by the 2D kernel K₀(d)/π. That kernel is chosen so that a straight
   front reduces exactly to the 1D model; on the paper's barrier the 2D front also stops at
-  x = 5.5, to grid resolution. Water holds no hosts and has steep banks. Land comes in three
-  population types, each of which scales transmission:
-  - town: twice the baseline;
-  - rural: the paper's baseline;
-  - sparse: a quarter of the baseline, too low to sustain the infection on its own.
+  x = 5.5, to grid resolution. Water holds no hosts and has steep banks. Land comes in four
+  types (urban, town, rural, sparse), and the chosen disease sets the host density of each:
+
+  | land  | raccoon rabies | chronic wasting disease |
+  |-------|---------------:|------------------------:|
+  | urban | 1.5            | 0.15                    |
+  | town  | 2.0            | 0.5                     |
+  | rural | 1.0            | 1.0                     |
+  | sparse| 0.7            | 1.5                     |
+
+- **Real places.** Madison and Milwaukee are built from OpenStreetMap data (see
+  [data/README.md](data/README.md)). Only time is calibrated: the speed on open flat land is set to
+  about 40 km/yr for raccoon rabies (Childs et al. 2000) and 1.1 km/yr for chronic wasting disease
+  in southern Wisconsin (Jennelle et al. 2009). Everything else uses the paper's parameters, so these
+  runs illustrate the mechanism on real geography and are not forecasts.
 
 Everything runs in the browser: plain JavaScript, no build step and no dependencies.
 `js/model.js` holds both models and `js/app.js` the interface.
@@ -53,4 +63,5 @@ then open http://localhost:8000.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The paper is © Andrew Bricco.
+MIT, see [LICENSE](LICENSE). The paper is © Andrew Bricco. Map data in `data/` is
+© OpenStreetMap contributors, available under the Open Database License (ODbL).

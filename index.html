@@ -25,10 +25,11 @@
         <span class="seg-label">Terrain</span>
         <button data-tool="mountain" class="on" title="Raise terrain; drag repeatedly to build it up">Mountain</button>
         <button data-tool="water" title="Water holds no hosts and has steep banks">Water</button>
-        <span class="seg-label">Population</span>
-        <button data-tool="town" title="Dense settlement: transmission twice the baseline">Town</button>
-        <button data-tool="rural" title="Baseline host density, as in the paper">Rural</button>
-        <button data-tool="sparse" title="Too few hosts to sustain infection on its own">Sparse</button>
+        <span class="seg-label">Land</span>
+        <button data-tool="urban" title="City centre, commercial and industrial land">Urban</button>
+        <button data-tool="town" title="Residential neighbourhoods and suburbs">Town</button>
+        <button data-tool="rural" title="Farmland, meadows and parks: the paper's baseline">Rural</button>
+        <button data-tool="sparse" title="Thinly settled land: woods, wetland, open country">Sparse</button>
         <span class="seg-label">Edit</span>
         <button data-tool="erase" title="Restore flat rural land">Erase</button>
         <button data-tool="seed" title="Click to start an infection">Infect</button>
@@ -39,10 +40,16 @@
         <label>Height <input id="height" type="range" min="0.5" max="8" step="0.5" value="4"></label>
         <label>Scenario
           <select id="preset">
-            <option value="paper">The paper's barrier</option>
-            <option value="ridge" selected>Mountain ridge with a pass</option>
-            <option value="river">River and settlements</option>
-            <option value="blank">Blank map</option>
+            <optgroup label="Wisconsin">
+              <option value="madison" selected>Madison: the lakes and the isthmus</option>
+              <option value="milwaukee">Milwaukee: rivers and the lakeshore</option>
+            </optgroup>
+            <optgroup label="Idealised">
+              <option value="paper">The paper's barrier</option>
+              <option value="ridge">Mountain ridge with a pass</option>
+              <option value="river">River and settlements</option>
+              <option value="blank">Blank map</option>
+            </optgroup>
           </select>
         </label>
       </div>
@@ -56,6 +63,12 @@
       <span id="status2d" class="status">Ready.</span>
     </div>
     <div class="controls params">
+      <label>Disease
+        <select id="disease">
+          <option value="rabies">Raccoon rabies</option>
+          <option value="cwd">Chronic wasting disease (deer)</option>
+        </select>
+      </label>
       <label title="How strongly terrain resists the advance of the front">Front drag χ
         <input id="chi" type="range" min="0" max="1.2" step="0.01" value="0.52"><output id="chiOut">0.52</output></label>
       <label title="How strongly steep terrain slows movement behind the front">Mobility suppression a
@@ -68,17 +81,20 @@
       </label>
       <label>Speed <input id="speed" type="range" min="1" max="12" step="1" value="5"></label>
     </div>
+    <p class="note" id="diseaseNote"></p>
 
     <figcaption>
-      <b>Figure 1.</b> The landscape, 40 × 24 model units.
-      <span class="key"><i class="sw" style="background:#a9c49a"></i>rural</span>
-      <span class="key"><i class="sw" style="background:#a69f8c"></i>town</span>
-      <span class="key"><i class="sw" style="background:#e2dcc4"></i>sparse</span>
+      <b>Figure 1.</b> The landscape, 20 × 12 km.
+      <span class="key"><i class="sw" style="background:#9e9a93"></i>urban</span>
+      <span class="key"><i class="sw" style="background:#cdc4ac"></i>town</span>
+      <span class="key"><i class="sw" style="background:#b0c79c"></i>rural</span>
+      <span class="key"><i class="sw" style="background:#86a074"></i>sparse</span>
       <span class="key"><i class="sw" style="background:#8a7357"></i>high ground</span>
-      <span class="key"><i class="sw" style="background:#5b8db8"></i>water</span>
+      <span class="key"><i class="sw" style="background:#6896be"></i>water</span>
       <span class="key"><i class="sw" style="background:#b8283a"></i>infection</span>
       <span class="key"><i class="sw dash"></i>transect</span>
       The map is a two-dimensional extension of the model (see below). It is not part of the paper.
+      <span id="attrib" hidden>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, simplified to 125 m cells.</span>
     </figcaption>
   </figure>
 
@@ -121,6 +137,19 @@
       (χ<sub>c</sub> − χ)<sup>−1/2</sup>.</li>
     </ul>
 
+    <h2>Real places</h2>
+    <p>The Madison and Milwaukee maps are built from OpenStreetMap. Lakes, rivers and land use are
+    sampled onto 125 m cells: commercial and industrial land becomes urban, residential land becomes
+    town, farmland and parks become rural, and woods and wetland become sparse. Each disease turns
+    these classes into host density in its own way. Raccoons do well in suburbs, so for rabies the town
+    has twice the hosts of farmland. Deer avoid built-up land, so for chronic wasting disease the city
+    is nearly empty and the woods are richest.</p>
+    <p>Only time is calibrated. The model's speed on open, flat land is matched to field estimates of
+    how fast each disease advances, about 40 km a year for raccoon rabies and about 1 km a year for
+    chronic wasting disease, and every time on the page is converted with that rate. Terrain, banks and
+    the strength of the drag are the paper's values, not fitted to these places, so the maps show how
+    the mechanism plays out on real geography. They are not forecasts.</p>
+
     <h2>What is exact and what is not</h2>
     <p><b>Figure 2 is the paper's model.</b> Load <i>The paper's barrier</i> and run the transect. With
     χ = 0.52 the front stops at h = 5.491, against 5.490 in Table 4 of the paper (the browser uses a
@@ -134,13 +163,21 @@
 
     <h2>Suggested experiments</h2>
     <ol>
+      <li>Run Madison with rabies. The front fills the west side and stops at the lakes and the
+      Yahara River. The isthmus between Mendota and Monona is the only way east by land; does it get
+      through?</li>
+      <li>Switch Madison to chronic wasting disease. It now starts in the open land to the south and
+      spreads through deer country, but the city itself stops it.</li>
+      <li>Run Milwaukee with both diseases. Rabies crosses the rivers and fills the city up to Lake
+      Michigan. Chronic wasting disease dies out, because there are too few deer in a built-up city.
+      In Wisconsin it has spread through the rural southwest, not through Milwaukee.</li>
       <li>Run the ridge scenario. The front is held along the mountains and escapes through the pass.</li>
       <li>Switch to the classical Stefan law and run again. Nothing stops the front.</li>
       <li>On the paper's barrier, lower χ step by step. Below χ<sub>c</sub> ≈ 0.422 the front gets
       through, but it lingers at the barrier first, and the closer χ is to χ<sub>c</sub>, the
       longer it lingers.</li>
-      <li>Paint a band of sparse land across the map. Can a region without enough hosts stop the front
-      on its own?</li>
+      <li>Paint a band of sparse land, or of urban land under chronic wasting disease, across the map.
+      Can a region without enough hosts stop the front on its own?</li>
       <li>Start a very small infection. Below a critical patch size it dies out. This is the
       two-dimensional counterpart of the paper's persistence threshold h<sub>c</sub>.</li>
     </ol>
