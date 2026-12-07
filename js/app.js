@@ -3,6 +3,8 @@ import { P, psi, Front1D, Map2D, paperBarrier } from './model.js';
 const NX = 160, NY = 96, DX = 0.25;
 const W = NX * DX, H = NY * DX; // map size in model units: 40 x 24
 const DT2 = 0.012;
+// host density multiplies transmission beta; with gamma = 0.3, SPARSE cannot sustain infection
+const TOWN = 2, RURAL = 1, SPARSE = 0.25;
 
 const map = new Map2D(NX, NY, DX);
 const $ = id => document.getElementById(id);
@@ -61,7 +63,10 @@ const PRESETS = {
       const cx = 20 + 3 * Math.sin(y / 3.5);
       if (Math.abs(x - cx) < 0.9) map.water[k] = 1;
       const town = (tx, ty, s) => Math.exp(-((x - tx) ** 2 + (y - ty) ** 2) / (2 * s * s));
-      map.rho[k] = 0.75 + 1.2 * (town(8, 7, 3) + town(9, 18, 2.5) + town(30, 9, 3) + town(31, 19, 2.5));
+      const dens = town(8, 7, 2.6) + town(9, 18, 2.2) + town(30, 9, 2.6) + town(31, 19, 2.2);
+      map.rho[k] = Math.min(TOWN, RURAL + (TOWN - RURAL) * 1.6 * dens);
+      const moor = Math.exp(-((x - 37) ** 2 + (y - 20) ** 2) / (2 * 3.2 ** 2));
+      map.rho[k] += (SPARSE - map.rho[k]) * Math.min(1, 1.8 * moor);
     });
     map.rebuild();
     map.seed(7, 7, 4);
@@ -105,12 +110,13 @@ function paint(x, y) {
       switch (S.tool) {
         case 'mountain': map.elev[k] = Math.min(12, map.elev[k] + 0.12 * hgt * g); break;
         case 'water': if (d2 < 1) map.water[k] = 1; break;
-        case 'popUp': map.rho[k] = Math.min(2.5, map.rho[k] + 0.15 * g); break;
-        case 'popDown': map.rho[k] = Math.max(0, map.rho[k] - 0.15 * g); break;
+        case 'town': map.rho[k] += (TOWN - map.rho[k]) * Math.min(1, 1.5 * g); break;
+        case 'rural': map.rho[k] += (RURAL - map.rho[k]) * Math.min(1, 1.5 * g); break;
+        case 'sparse': map.rho[k] += (SPARSE - map.rho[k]) * Math.min(1, 1.5 * g); break;
         case 'erase':
           map.elev[k] *= 1 - 0.5 * g;
           if (d2 < 1) map.water[k] = 0;
-          map.rho[k] += (1 - map.rho[k]) * 0.5 * g;
+          map.rho[k] += (RURAL - map.rho[k]) * 0.5 * g;
           break;
       }
     }
@@ -175,7 +181,7 @@ $('chi').addEventListener('input', e => {
 });
 $('aa').addEventListener('input', e => {
   map.p.a = +e.target.value;
-  $('aOut').textContent = e.target.value;
+  $('aOut').textContent = (+e.target.value).toFixed(1);
   map.rebuild();
   S.stopped2d = '';
   reset1d();
@@ -203,8 +209,8 @@ function resetInfection() {
 }
 
 function syncButtons() {
-  $('run2d').textContent = S.run2d ? '❚❚ Pause map' : '▶ Run map';
-  $('run1d').textContent = S.run1d ? '❚❚ Pause transect' : '▶ Run transect';
+  $('run2d').textContent = S.run2d ? 'Pause' : 'Run';
+  $('run1d').textContent = S.run1d ? 'Pause transect' : 'Run transect';
 }
 
 // ---------- 1D ----------
@@ -217,13 +223,13 @@ function reset1d() {
   const p = { ...P, chi: map.p.chi, a: map.p.a };
   S.line = line;
   S.front = new Front1D(line, p, 160);
-  setChip('status1d', '', 'ready: press run');
+  setChip('status1d', '', 'Ready.');
   syncButtons();
 }
 
 function setChip(id, cls, text) {
   const c = $(id);
-  c.className = 'chip' + (cls ? ' ' + cls : '');
+  c.className = 'status' + (cls ? ' ' + cls : '');
   c.textContent = text;
 }
 
@@ -234,16 +240,16 @@ function tick1d() {
   const t0 = f.t;
   while (f.t - t0 < budget) {
     f.step(0.02);
-    if (f.mass() < 1e-7) { finish1d('dead', 'infection died out'); return; }
-    if (f.h >= f.line.length - 0.3) { finish1d('go', `spread to the end of the transect (t = ${f.t.toFixed(0)})`); return; }
+    if (f.mass() < 1e-7) { finish1d('dead', 'The infection died out.'); return; }
+    if (f.h >= f.line.length - 0.3) { finish1d('go', `Spread to the end of the transect by t = ${f.t.toFixed(0)}.`); return; }
     if (f.t > 10 && Math.abs(f.hdot) < 1e-7) {
-      finish1d('stop', `front arrested at h = ${f.h.toFixed(3)}, infection persists`);
+      finish1d('stop', `Arrested at h = ${f.h.toFixed(3)}; the infection persists behind it.`);
       return;
     }
-    if (f.t > 3000) { finish1d('', `still moving at t = 3000, h = ${f.h.toFixed(2)}`); return; }
+    if (f.t > 3000) { finish1d('', `Still moving at t = 3000 (h = ${f.h.toFixed(2)}).`); return; }
   }
-  if (Math.abs(f.hdot) < 0.02 && f.t > 5) setChip('status1d', '', `front slowing at h = ${f.h.toFixed(2)}…`);
-  else setChip('status1d', 'go', `front advancing: h = ${f.h.toFixed(2)}`);
+  if (Math.abs(f.hdot) < 0.02 && f.t > 5) setChip('status1d', '', `Slowing at h = ${f.h.toFixed(2)}…`);
+  else setChip('status1d', 'go', `Advancing: h = ${f.h.toFixed(2)}`);
 }
 
 function finish1d(cls, text) {
@@ -261,7 +267,7 @@ function tick2d() {
   const area = map.infectedArea();
   if (map.mass() < 1e-5) {
     S.run2d = false; S.stopped2d = 'dead';
-    setChip('status2d', 'dead', 'infection died out');
+    setChip('status2d', 'dead', 'The infection died out.');
     syncButtons();
     return;
   }
@@ -276,46 +282,50 @@ function tick2d() {
   const stalled = map.t - (S.lastChange ?? 0) > 20;
   if (map.t > 8 && nfront > 0 && (vmax <= 0 || stalled) && map.law === 'paper') {
     S.run2d = false; S.stopped2d = 'stop';
-    setChip('status2d', 'stop', `front arrested everywhere (t = ${map.t.toFixed(0)}, area ${area.toFixed(0)})`);
+    setChip('status2d', 'stop', `Arrested everywhere by t = ${map.t.toFixed(0)}; infected area ${area.toFixed(0)}.`);
     syncButtons();
     return;
   }
   if ((nfront === 0 || area > 0.98 * W * H) && map.t > 1) {
     S.run2d = false; S.stopped2d = 'go';
-    setChip('status2d', 'go', `infection fills the map (t = ${map.t.toFixed(0)})`);
+    setChip('status2d', 'go', `The infection fills the map by t = ${map.t.toFixed(0)}.`);
     syncButtons();
     return;
   }
-  setChip('status2d', 'go', `t = ${map.t.toFixed(1)}, infected area ${area.toFixed(0)} of ${(W * H).toFixed(0)}`);
+  setChip('status2d', 'go', `t = ${map.t.toFixed(1)}; infected area ${area.toFixed(0)} of ${(W * H).toFixed(0)}`);
 }
 
 // ---------- rendering ----------
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const SAND = [221, 211, 178], GRASS = [156, 194, 138], FOREST = [95, 154, 90];
-const ROCK = [138, 115, 87], SNOW = [244, 244, 240], WATER = [74, 140, 196], DEEP = [52, 108, 168];
-const RED = [215, 38, 61];
+const SAND = [226, 220, 196], GRASS = [169, 196, 154], SETTLE = [166, 159, 140];
+const ROCK = [138, 115, 87], SNOW = [240, 238, 232], WATER = [91, 141, 184], DEEP = [62, 106, 150];
+const RED = [184, 40, 58];
 
 function drawMap() {
   const d = img.data;
   for (let j = 0; j < NY; j++) {
     for (let i = 0; i < NX; i++) {
       const k = j * NX + i;
-      let c;
-      if (map.water[k]) {
-        c = mix(WATER, DEEP, Math.min(1, map.elev[k] / 6));
-      } else {
-        const rho = map.rho[k];
-        c = rho < 1 ? mix(SAND, GRASS, rho) : mix(GRASS, FOREST, Math.min(1, (rho - 1) / 1.2));
-        const e = map.elev[k];
-        if (e > 0.05) {
-          c = mix(c, ROCK, Math.min(1, e / 3.5));
-          if (e > 4.5) c = mix(c, SNOW, Math.min(1, (e - 4.5) / 3));
-        }
+      const rho = map.rho[k];
+      let c = rho < RURAL ? mix(SAND, GRASS, Math.max(0, (rho - SPARSE) / (RURAL - SPARSE)))
+                          : mix(GRASS, SETTLE, Math.min(1, (rho - RURAL) / (TOWN - RURAL)));
+      const e = map.elev[k];
+      if (e > 0.05) {
+        c = mix(c, ROCK, Math.min(1, e / 3.5));
+        if (e > 4.5) c = mix(c, SNOW, Math.min(1, (e - 4.5) / 3));
       }
-      // hillshade, light from the north-west
       const il = Math.max(0, i - 1), ir = Math.min(NX - 1, i + 1), jd = Math.max(0, j - 1), ju = Math.min(NY - 1, j + 1);
-      const gx = map.r[j * NX + ir] - map.r[j * NX + il], gy = map.r[ju * NX + i] - map.r[jd * NX + i];
-      const shade = Math.min(1.25, Math.max(0.6, 1 - 0.35 * (gx + gy) / (2 * DX) * 0.25));
+      // water fraction over the 3x3 neighbourhood, so shorelines are drawn smooth
+      let wf = 0;
+      for (let jj = jd; jj <= ju; jj++) for (let ii = il; ii <= ir; ii++) wf += map.water[jj * NX + ii];
+      wf /= (ir - il + 1) * (ju - jd + 1);
+      if (wf > 0) c = mix(c, mix(WATER, DEEP, Math.min(1, e / 6)), Math.min(1, 1.6 * wf));
+      // hillshade of the terrain only, light from the north-west
+      const gx = map.elev[j * NX + ir] - map.elev[j * NX + il], gy = map.elev[ju * NX + i] - map.elev[jd * NX + i];
+      // Lambert shading, normal (-sx, -sy, 1) with y pointing south; scaled so flat ground is 1
+      const sx = 0.22 * gx / ((ir - il) * DX), sy = 0.22 * gy / ((ju - jd) * DX);
+      const lam = (sx + sy + 1.2) / (Math.hypot(sx, sy, 1) * Math.hypot(1, 1, 1.2));
+      const shade = Math.min(1.15, Math.max(0.68, lam / (1.2 / Math.hypot(1, 1, 1.2))));
       c = [c[0] * shade, c[1] * shade, c[2] * shade];
       if (map.inside[k]) {
         const a = Math.min(0.88, 0.18 + map.I[k] / 0.55 * 0.7);
@@ -350,7 +360,7 @@ function drawMap() {
       const L = Math.hypot(t.x1 - t.x0, t.y1 - t.y0) || 1;
       const hx = t.x0 + (t.x1 - t.x0) * Math.min(f.h, L) / L, hy = t.y0 + (t.y1 - t.y0) * Math.min(f.h, L) / L;
       mctx.fillStyle = '#fff';
-      mctx.strokeStyle = '#c2283d';
+      mctx.strokeStyle = '#b8283a';
       mctx.lineWidth = 3;
       mctx.beginPath(); mctx.arc(hx * sx, hy * sy, 7, 0, 2 * Math.PI); mctx.fill(); mctx.stroke();
     }
@@ -366,8 +376,8 @@ function drawLine() {
   const f = S.front, line = S.line;
   if (!f || !line) {
     lctx.fillStyle = '#5b6168';
-    lctx.font = '15px system-ui';
-    lctx.fillText('Pick the Transect tool and drag a line across the map. It starts where the infection starts.', 20, ch / 2);
+    lctx.font = '15px "Segoe UI", Arial, sans-serif';
+    lctx.fillText('Choose Transect and drag a line across the map, starting where the infection starts.', 20, ch / 2);
     return;
   }
   const L = line.length, padL = 44, padR = 14, top = 14, base = ch - 30;
@@ -410,23 +420,23 @@ function drawLine() {
   for (const [x, u] of prof) lctx.lineTo(X(Math.min(x, L)), base - u / 1.0 * (base - top) * 0.9);
   lctx.lineTo(X(Math.min(f.h, L)), base);
   lctx.closePath();
-  lctx.fillStyle = 'rgba(215,38,61,0.55)';
+  lctx.fillStyle = 'rgba(184,40,58,0.45)';
   lctx.fill();
-  lctx.strokeStyle = '#c2283d';
+  lctx.strokeStyle = '#b8283a';
   lctx.lineWidth = 2;
   lctx.stroke();
   // front
   const hx = X(Math.min(f.h, L));
-  lctx.strokeStyle = '#c2283d';
+  lctx.strokeStyle = '#b8283a';
   lctx.lineWidth = 2;
   lctx.beginPath(); lctx.moveTo(hx, top); lctx.lineTo(hx, base); lctx.stroke();
-  lctx.fillStyle = '#9b1c2e';
-  lctx.font = '600 13px system-ui';
+  lctx.fillStyle = '#8e1f2f';
+  lctx.font = '600 13px "Segoe UI", Arial, sans-serif';
   lctx.fillText(`front h = ${f.h.toFixed(2)}`, Math.min(hx + 6, cw - 120), top + 14);
   // axis
   lctx.strokeStyle = '#999'; lctx.lineWidth = 1;
   lctx.beginPath(); lctx.moveTo(padL, base); lctx.lineTo(cw - padR, base); lctx.stroke();
-  lctx.fillStyle = '#5b6168'; lctx.font = '12px system-ui';
+  lctx.fillStyle = '#5b6168'; lctx.font = '12px "Segoe UI", Arial, sans-serif';
   for (let x = 0; x <= L; x += 5) { lctx.fillText(String(x), X(x) - 4, base + 16); }
   lctx.fillText('distance along transect', cw / 2 - 60, ch - 2);
   lctx.save();
@@ -451,19 +461,19 @@ function drawHist() {
   hctx.strokeStyle = '#ccc';
   hctx.beginPath(); hctx.moveTo(padL, padT); hctx.lineTo(padL, ch - padB); hctx.lineTo(cw - padR, ch - padB); hctx.stroke();
   if (S.exact) {
-    hctx.strokeStyle = '#1d6b34';
+    hctx.strokeStyle = '#2f6b3e';
     hctx.setLineDash([5, 4]);
     hctx.beginPath(); hctx.moveTo(padL, Y(5.4901)); hctx.lineTo(cw - padR, Y(5.4901)); hctx.stroke();
     hctx.setLineDash([]);
-    hctx.fillStyle = '#1d6b34'; hctx.font = '12px system-ui';
-    hctx.fillText('paper, Table 4: 5.490', cw - 140, Y(5.4901) - 5);
+    hctx.fillStyle = '#2f6b3e'; hctx.font = '12px "Segoe UI", Arial, sans-serif';
+    hctx.fillText('paper, Table 4: h = 5.490', cw - 140, Y(5.4901) - 5);
   }
-  hctx.strokeStyle = '#c2283d';
+  hctx.strokeStyle = '#b8283a';
   hctx.lineWidth = 2;
   hctx.beginPath();
   hs.forEach(([t, h], q) => (q ? hctx.lineTo(X(t), Y(h)) : hctx.moveTo(X(t), Y(h))));
   hctx.stroke();
-  hctx.fillStyle = '#5b6168'; hctx.font = '12px system-ui';
+  hctx.fillStyle = '#5b6168'; hctx.font = '12px "Segoe UI", Arial, sans-serif';
   hctx.fillText('front position h(t)', padL + 6, padT + 12);
   hctx.fillText('0', padL - 12, ch - padB + 4);
   hctx.fillText(`t = ${tmax.toFixed(0)}`, cw - padR - 48, ch - 6);
@@ -473,15 +483,15 @@ function drawHist() {
 function drawReadout() {
   const f = S.front;
   if (!f) { $('readout').innerHTML = ''; return; }
-  const src = S.exact ? 'exact paper barrier, r(x) = 3(1 + tanh((x − 6)/0.3))' : 'terrain sampled from the map';
+  const src = S.exact ? 'Paper barrier, r(x) = 3(1 + tanh((x − 6)/0.3)), exact' : 'Sampled from the map';
   $('readout').innerHTML = `<table>
-    <tr><td>time</td><td><b>${f.t.toFixed(1)}</b></td></tr>
-    <tr><td>front position h</td><td><b>${f.h.toFixed(3)}</b></td></tr>
-    <tr><td>push from the infection</td><td><b>${f.pushNow.toFixed(4)}</b></td></tr>
-    <tr><td>terrain drag at the front</td><td><b>${f.dragNow.toFixed(4)}</b></td></tr>
-    <tr><td>front speed h′ = push − drag</td><td><b>${f.hdot.toExponential(2)}</b></td></tr>
-    <tr><td>infected mass</td><td><b>${f.mass().toFixed(3)}</b></td></tr>
-    <tr><td>landscape</td><td>${src}</td></tr>
+    <tr><td>Time</td><td>${f.t.toFixed(1)}</td></tr>
+    <tr><td>Front position h</td><td>${f.h.toFixed(3)}</td></tr>
+    <tr><td>Push from the infection</td><td>${f.pushNow.toFixed(4)}</td></tr>
+    <tr><td>Terrain drag at the front</td><td>${f.dragNow.toFixed(4)}</td></tr>
+    <tr><td>Front speed h′ = push − drag</td><td>${f.hdot.toExponential(2)}</td></tr>
+    <tr><td>Infected mass</td><td>${f.mass().toFixed(3)}</td></tr>
+    <tr><td>Landscape</td><td>${src}</td></tr>
   </table>`;
 }
 

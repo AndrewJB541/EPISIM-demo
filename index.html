@@ -3,139 +3,154 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can a landscape stop an epidemic? — interactive EPISIM</title>
-<meta name="description" content="Draw mountains, rivers and towns, then watch an epidemic front spread or stop, using the free-boundary model of the paper 'A landscape can arrest an epidemic front'.">
+<title>Can a landscape stop an epidemic? | Interactive companion to the paper</title>
+<meta name="description" content="Draw mountains, rivers and settlements, then watch an epidemic front spread or stop, using the free-boundary model of 'A landscape can arrest an epidemic front'.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <h1>Can a landscape stop an epidemic?</h1>
-    <p class="lede">Paint mountains, rivers and towns, release an infection, and watch its front spread or
-    stop. The simulation runs the model from my paper,
-    <a href="paper.pdf"><em>A landscape can arrest an epidemic front</em></a>.</p>
-  </div>
+<header class="wrap">
+  <p class="kicker">Interactive companion to the paper</p>
+  <h1>Can a landscape stop an epidemic?</h1>
+  <p class="byline">Andrew Bricco · December 2026 · <a href="paper.pdf">Paper (PDF)</a> · <a href="https://github.com/AndrewJB541/EPISIM-demo">Source</a></p>
+  <p class="lede">Rivers and mountain ranges slow the spread of wildlife epidemics, and sometimes stop it.
+  The standard mathematical model of an invasion cannot capture the stopping. The paper studies a
+  model that can, and proves exactly when a stopped front exists and whether it is stable. Here you
+  can draw a landscape and run that model on it.</p>
 </header>
 
 <main class="wrap">
-  <section class="sim">
+  <figure class="fig">
     <div class="toolbar" role="toolbar" aria-label="Drawing tools">
-      <div class="group" id="tools">
-        <button data-tool="mountain" class="on" title="Raise terrain (drag to build up)">⛰ Mountain</button>
-        <button data-tool="water" title="Paint water: no hosts, and steep banks">≈ Water</button>
-        <button data-tool="popUp" title="Raise population density">▲ Town</button>
-        <button data-tool="popDown" title="Lower population density">▽ Sparse</button>
-        <button data-tool="erase" title="Restore flat, empty land">⌫ Erase</button>
-        <button data-tool="seed" title="Click to release an infection">✚ Infect</button>
-        <button data-tool="transect" title="Drag a line: the paper's 1D model runs along it">↔ Transect</button>
+      <div class="seg" id="tools">
+        <span class="seg-label">Terrain</span>
+        <button data-tool="mountain" class="on" title="Raise terrain; drag repeatedly to build it up">Mountain</button>
+        <button data-tool="water" title="Water holds no hosts and has steep banks">Water</button>
+        <span class="seg-label">Population</span>
+        <button data-tool="town" title="Dense settlement: transmission twice the baseline">Town</button>
+        <button data-tool="rural" title="Baseline host density, as in the paper">Rural</button>
+        <button data-tool="sparse" title="Too few hosts to sustain infection on its own">Sparse</button>
+        <span class="seg-label">Edit</span>
+        <button data-tool="erase" title="Restore flat rural land">Erase</button>
+        <button data-tool="seed" title="Click to start an infection">Infect</button>
+        <button data-tool="transect" title="Drag a line; the paper's 1D model runs along it">Transect</button>
       </div>
-      <div class="group">
+      <div class="seg">
         <label>Brush <input id="brush" type="range" min="0.5" max="5" step="0.25" value="2"></label>
         <label>Height <input id="height" type="range" min="0.5" max="8" step="0.5" value="4"></label>
-      </div>
-      <div class="group">
         <label>Scenario
           <select id="preset">
             <option value="paper">The paper's barrier</option>
             <option value="ridge" selected>Mountain ridge with a pass</option>
-            <option value="river">River and towns</option>
+            <option value="river">River and settlements</option>
             <option value="blank">Blank map</option>
           </select>
         </label>
       </div>
     </div>
 
-    <div class="stage">
-      <canvas id="map" width="960" height="576" aria-label="Landscape map; draw on it with the selected tool"></canvas>
-      <div class="legend">
-        <span><i style="background:#9cc28a"></i>land</span>
-        <span><i style="background:#5f9a5a"></i>dense population</span>
-        <span><i style="background:#ddd3b2"></i>sparse</span>
-        <span><i style="background:#8a7357"></i>mountain</span>
-        <span><i style="background:#4a8cc4"></i>water</span>
-        <span><i style="background:#d7263d"></i>infection</span>
-        <span><i class="line"></i>transect</span>
-      </div>
-    </div>
+    <canvas id="map" width="960" height="576" aria-label="Landscape map; draw on it with the selected tool"></canvas>
 
     <div class="controls">
-      <div class="row">
-        <button id="run2d" class="primary">▶ Run map</button>
-        <button id="reset2d">↺ Reset infection</button>
-        <span id="status2d" class="chip">ready</span>
-      </div>
-      <div class="row sliders">
-        <label title="How strongly terrain resists the advance of the front">Front drag χ
-          <input id="chi" type="range" min="0" max="1.2" step="0.01" value="0.52"><output id="chiOut">0.52</output></label>
-        <label title="How strongly steep terrain slows movement behind the front">Mobility suppression a
-          <input id="aa" type="range" min="0" max="8" step="0.5" value="4"><output id="aOut">4</output></label>
-        <label>Front law
-          <select id="law">
-            <option value="paper">Paper: nonlocal push − terrain drag</option>
-            <option value="stefan">Classical (Stefan) law</option>
-          </select>
-        </label>
-        <label>Speed <input id="speed" type="range" min="1" max="12" step="1" value="5"></label>
-      </div>
+      <button id="run2d" class="primary">Run</button>
+      <button id="reset2d">Reset infection</button>
+      <span id="status2d" class="status">Ready.</span>
     </div>
-  </section>
+    <div class="controls params">
+      <label title="How strongly terrain resists the advance of the front">Front drag χ
+        <input id="chi" type="range" min="0" max="1.2" step="0.01" value="0.52"><output id="chiOut">0.52</output></label>
+      <label title="How strongly steep terrain slows movement behind the front">Mobility suppression a
+        <input id="aa" type="range" min="0" max="8" step="0.5" value="4"><output id="aOut">4.0</output></label>
+      <label>Front law
+        <select id="law">
+          <option value="paper">Nonlocal push − terrain drag (paper)</option>
+          <option value="stefan">Classical Stefan law</option>
+        </select>
+      </label>
+      <label>Speed <input id="speed" type="range" min="1" max="12" step="1" value="5"></label>
+    </div>
 
-  <section class="panel">
-    <div class="panel-head">
-      <h2>Along the transect: the paper's model, exactly</h2>
-      <div class="row">
-        <button id="run1d" class="primary">▶ Run transect</button>
-        <span id="status1d" class="chip">draw a transect, then run</span>
-      </div>
+    <figcaption>
+      <b>Figure 1.</b> The landscape, 40 × 24 model units.
+      <span class="key"><i class="sw" style="background:#a9c49a"></i>rural</span>
+      <span class="key"><i class="sw" style="background:#a69f8c"></i>town</span>
+      <span class="key"><i class="sw" style="background:#e2dcc4"></i>sparse</span>
+      <span class="key"><i class="sw" style="background:#8a7357"></i>high ground</span>
+      <span class="key"><i class="sw" style="background:#5b8db8"></i>water</span>
+      <span class="key"><i class="sw" style="background:#b8283a"></i>infection</span>
+      <span class="key"><i class="sw dash"></i>transect</span>
+      The map is a two-dimensional extension of the model (see below). It is not part of the paper.
+    </figcaption>
+  </figure>
+
+  <figure class="fig">
+    <div class="controls">
+      <button id="run1d" class="primary">Run transect</button>
+      <span id="status1d" class="status">Draw a transect, then run.</span>
     </div>
     <canvas id="line" width="960" height="240" aria-label="Terrain and infection along the transect"></canvas>
     <div class="split">
       <canvas id="hist" width="470" height="170" aria-label="Front position over time"></canvas>
       <div class="readout" id="readout"></div>
     </div>
-  </section>
+    <figcaption>
+      <b>Figure 2.</b> The paper's one-dimensional model, solved along the transect. It uses the paper's
+      equations, parameters and finite-volume discretisation. Shaded: terrain resistance <i>r</i>.
+      Red: infection <i>I</i>. Dashed: the drag χΨ(|<i>r</i>′|) the front would feel at each point. Below:
+      front position <i>h</i>(<i>t</i>).
+    </figcaption>
+  </figure>
 
-  <section class="explain">
-    <h2>What you are looking at</h2>
-    <p>Wildlife epidemics such as rabies in foxes advance as a front, and rivers and mountain ranges
-    slow them down and sometimes stop them. In the standard free-boundary model of an invasion
-    (the <em>Stefan</em> law) terrain can only slow a front; it can never stop one. My paper studies a
-    model in which it can. The front moves at</p>
-    <p class="eq">front speed = μ ∫ W(h − x) I(x) dx − χ Ψ(|r′(h)|)</p>
-    <p>The first term is the push of the infected population just behind the front, with a
-    weight W ≥ 0 that favours nearby hosts. The second is a drag that is felt only where the
-    terrain resistance r changes, at slopes and riverbanks. The same terrain also slows movement behind
-    the front, through the diffusivity D = D₀ / (1 + a Ψ(|r′|)).</p>
-    <p>On flat ground the drag is zero and the front always spreads, so any arrest is caused by the
-    landscape. The paper proves exactly when an arrested front exists and when it is stable, and it
-    shows that an infection which does get through a barrier lingers there first, for a time that
-    grows like (χ<sub>c</sub> − χ)<sup>−1/2</sup>.</p>
-
-    <h3>Two simulations, labelled honestly</h3>
+  <section class="text">
+    <h2>The model</h2>
+    <p>Wildlife epidemics such as rabies in foxes advance as a front. In the standard free-boundary
+    description of an invasion, the Stefan law, the front only ever moves outward, so terrain can slow
+    it but never stop it. In the paper's model the front moves at</p>
+    <p class="eq">dh/dt = μ ∫ W(h − x) I(x) dx − χ Ψ(|r′(h)|)</p>
+    <p>The first term is the push of the infected population just behind the front. Its weight
+    W is nonnegative and favours nearby hosts. The second term is a drag from the terrain
+    resistance <i>r</i>, and it is felt only where <i>r</i> changes: on slopes and at riverbanks. The
+    same terrain also slows movement behind the front, through the diffusivity
+    D = D₀ / (1 + a Ψ(|r′|)). On flat ground the drag is zero and the front always spreads, so any
+    arrest is caused by the landscape.</p>
+    <p>The paper proves three things:</p>
     <ul>
-      <li><strong>The transect panel</strong> runs the paper's one-dimensional model along the line you
-      draw, with the same equations, parameters and finite-volume discretisation as the paper. Choose
-      <em>The paper's barrier</em> to check it against the paper's Table 4: with χ = 0.52 the front
-      should stop at h ≈ 5.49.</li>
-      <li><strong>The map</strong> is a two-dimensional extension that is <em>not</em> in the paper.
-      Every point of the front obeys the same law, with the push measured by a 2D kernel chosen so that a
-      straight front behaves exactly like the 1D model. Water holds no hosts and has steep banks.
-      Expect the cell-by-cell front to look slightly blocky.</li>
+      <li>which stopped fronts exist: exactly the roots of one scalar equation φ(h) = χ;</li>
+      <li>which of them are stable: exactly those where φ is decreasing, so stability is lost only at
+      a fold, never through oscillation;</li>
+      <li>how long a front that does get through lingers at the barrier: a time that grows like
+      (χ<sub>c</sub> − χ)<sup>−1/2</sup>.</li>
     </ul>
 
-    <h3>Things to try</h3>
-    <ul>
-      <li>Run the ridge scenario. The front stops at the mountains but escapes through the pass.</li>
-      <li>Switch the front law to <em>Classical (Stefan)</em> and run again. Now nothing stops it.</li>
-      <li>Lower χ slowly on the paper's barrier. Below about 0.42 the front gets through, but only after
-      hesitating at the barrier.</li>
-      <li>Paint a sparse strip with too few hosts to sustain the infection, and see whether it acts as a
-      barrier on its own.</li>
-    </ul>
-    <p class="small">Model and analysis: Andrew Bricco, independent researcher, Madison, WI.
-    <a href="paper.pdf">Paper (PDF)</a>. This page runs entirely in your browser.</p>
+    <h2>What is exact and what is not</h2>
+    <p><b>Figure 2 is the paper's model.</b> Load <i>The paper's barrier</i> and run the transect. With
+    χ = 0.52 the front stops at h = 5.491, against 5.490 in Table 4 of the paper (the browser uses a
+    slightly coarser grid).</p>
+    <p><b>Figure 1 is an extension.</b> Every point of the two-dimensional front obeys the same law,
+    and the push is measured with the kernel K₀(d)/π. That kernel makes a straight front behave
+    exactly like the one-dimensional model, and on the paper's barrier the map's front stops at
+    x = 5.5, the grid point nearest the exact value. Curved fronts and fronts meeting obstacles at an
+    angle have not been analysed. The map moves the front one cell at a time, so its edges are
+    slightly blocky.</p>
+
+    <h2>Suggested experiments</h2>
+    <ol>
+      <li>Run the ridge scenario. The front is held along the mountains and escapes through the pass.</li>
+      <li>Switch to the classical Stefan law and run again. Nothing stops the front.</li>
+      <li>On the paper's barrier, lower χ step by step. Below χ<sub>c</sub> ≈ 0.422 the front gets
+      through, but it lingers at the barrier first, and the closer χ is to χ<sub>c</sub>, the
+      longer it lingers.</li>
+      <li>Paint a band of sparse land across the map. Can a region without enough hosts stop the front
+      on its own?</li>
+      <li>Start a very small infection. Below a critical patch size it dies out. This is the
+      two-dimensional counterpart of the paper's persistence threshold h<sub>c</sub>.</li>
+    </ol>
   </section>
 </main>
+
+<footer class="wrap">
+  <p>Andrew Bricco, independent researcher, Madison, Wisconsin.
+  The simulation runs entirely in your browser: plain JavaScript with no dependencies.</p>
+</footer>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

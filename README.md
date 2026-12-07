@@ -34,7 +34,11 @@ ground the drag vanishes, so any arrest is caused by the landscape. The paper pr
 - **Map: a 2D extension that is not in the paper.** Each point of the front obeys the same law,
   with the push computed by the 2D kernel K₀(d)/π. That kernel is chosen so that a straight
   front reduces exactly to the 1D model; on the paper's barrier the 2D front also stops at
-  x = 5.5, to grid resolution. Water holds no hosts and has steep banks.
+  x = 5.5, to grid resolution. Water holds no hosts and has steep banks. Land comes in three
+  population types, each of which scales transmission:
+  - town: twice the baseline;
+  - rural: the paper's baseline;
+  - sparse: a quarter of the baseline, too low to sustain the infection on its own.
 
 Everything runs in the browser: plain JavaScript, no build step and no dependencies.
 `js/model.js` holds both models and `js/app.js` the interface.
